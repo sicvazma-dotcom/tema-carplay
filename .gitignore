@@ -1,0 +1,9 @@
+app/Generado/
+app/*.xcodeproj/
+app/build.log
+app/archive.log
+DerivedData/
+.DS_Store
+*.p8
+*.p12
+*.key

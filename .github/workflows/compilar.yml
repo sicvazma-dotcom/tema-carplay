@@ -1,0 +1,52 @@
+# Compila la app en un Mac de GitHub (sin firmar). Se ejecuta en cada push o a mano.
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: macos-15-intel      # los Mac arm64 de GitHub tienen colas largas
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode estable más reciente
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generar proyecto
+        working-directory: app
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compilar
+        working-directory: app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project TemaCarPlay.xcodeproj \
+            -scheme TemaCarPlay \
+            -destination "generic/platform=iOS" \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Errores
+        if: failure()
+        working-directory: app
+        run: grep -E "error:" build.log | sort -u | head -200 || true
+
+      - name: Guardar bitácora
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-ios
+          path: app/build.log

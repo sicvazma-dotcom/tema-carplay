@@ -1,0 +1,113 @@
+# Compila, firma y sube la app a App Store Connect (TestFlight / App Store). Se lanza a mano:
+# Actions › Subir a App Store › Run workflow.
+# Igual que en Maqueta Obra, la firma la gestiona Xcode con la clave de API; no hace falta certificado ni perfil.
+# A diferencia de Maqueta Obra, aquí se firma desde el archivado: la app y el widget comparten un App Group
+# y ese permiso solo queda dentro del binario si se firma al compilar.
+# Secretos del repositorio (Settings › Secrets and variables › Actions):
+#   ASC_KEY_ID     ID de la clave de API de App Store Connect (10 caracteres)
+#   ASC_ISSUER_ID  Issuer ID (UUID que aparece arriba de la lista de claves)
+#   ASC_KEY_P8     contenido completo del archivo AuthKey_XXXXXXXXXX.p8
+#   TEAM_ID        Team ID de Apple Developer (10 caracteres)
+# La clave debe ser de equipo con acceso "Administrador".
+name: Subir a App Store
+
+on:
+  workflow_dispatch:
+
+jobs:
+  subir:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode estable más reciente
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Clave de API
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          test -n "$ASC_KEY_P8" || { echo "::error::Falta el secreto ASC_KEY_P8"; exit 1; }
+          mkdir -p $RUNNER_TEMP/asc
+          F=$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8
+          # Normaliza lo pegado desde Windows: quita \r, espacios y encabezados, y rearma el PEM
+          CUERPO=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | grep -v -- '-----' | tr -d ' \n\t')
+          { echo "-----BEGIN PRIVATE KEY-----"; echo "$CUERPO" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$F"
+          openssl pkey -in "$F" -noout && echo "La clave es válida" || { echo "::error::ASC_KEY_P8 no es una clave .p8 válida"; exit 1; }
+          echo "ASC_KEY_PATH=$F" >> $GITHUB_ENV
+
+      - name: Generar proyecto
+        working-directory: app
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Archivar y firmar
+        working-directory: app
+        run: |
+          set -o pipefail
+          # Número de build = número de ejecución del workflow (siempre sube; App Store no acepta repetidos).
+          # -allowProvisioningUpdates registra solo los identificadores, el App Group y los perfiles.
+          xcodebuild archive \
+            -project TemaCarPlay.xcodeproj -scheme TemaCarPlay \
+            -destination "generic/platform=iOS" -configuration Release \
+            -archivePath $RUNNER_TEMP/TemaCarPlay.xcarchive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID ${{ secrets.ASC_KEY_ID }} \
+            -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }} \
+            DEVELOPMENT_TEAM=${{ secrets.TEAM_ID }} \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
+
+      - name: Comprobar App Group en app y widget
+        run: |
+          APP=$RUNNER_TEMP/TemaCarPlay.xcarchive/Products/Applications/TemaCarPlay.app
+          for B in "$APP" "$APP/PlugIns/TemaWidgets.appex"; do
+            echo "== $(basename "$B")"
+            codesign -d --entitlements - --xml "$B" 2>/dev/null | plutil -p - || true
+            codesign -d --entitlements - --xml "$B" 2>/dev/null | grep -q "group.mx.vazma.temacarplay" \
+              || { echo "::error::$(basename "$B") no trae el App Group: el widget no podría leer el tema"; exit 1; }
+          done
+
+      - name: Subir a App Store Connect
+        working-directory: app
+        run: |
+          cat > $RUNNER_TEMP/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${{ secrets.TEAM_ID }}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath $RUNNER_TEMP/TemaCarPlay.xcarchive \
+            -exportOptionsPlist $RUNNER_TEMP/export.plist \
+            -exportPath $RUNNER_TEMP/subida \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID ${{ secrets.ASC_KEY_ID }} \
+            -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+          echo "Build ${{ github.run_number }} enviado. Aparece en App Store Connect › TestFlight en 5-30 min."
+
+      - name: Bitácora
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appstore-log
+          path: app/archive.log
+
+      - name: Limpiar clave
+        if: always()
+        run: rm -rf $RUNNER_TEMP/asc
