@@ -52,17 +52,18 @@ jobs:
         run: |
           set -o pipefail
           # Número de build = número de ejecución del workflow (siempre sube; App Store no acepta repetidos).
-          # -allowProvisioningUpdates registra solo los identificadores, el App Group y los perfiles.
+          # Firma «ad hoc» (-): no necesita certificado ni dispositivos registrados, pero deja el App Group
+          # dentro del binario. La firma real de App Store la pone la nube de Apple al exportar.
           xcodebuild archive \
             -project TemaCarPlay.xcodeproj -scheme TemaCarPlay \
             -destination "generic/platform=iOS" -configuration Release \
             -archivePath $RUNNER_TEMP/TemaCarPlay.xcarchive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID ${{ secrets.ASC_KEY_ID }} \
-            -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }} \
             DEVELOPMENT_TEAM=${{ secrets.TEAM_ID }} \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=NO \
+            PROVISIONING_PROFILE_SPECIFIER= \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
 
