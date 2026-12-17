@@ -4,7 +4,7 @@ name: TemaCarPlay
 options:
   bundleIdPrefix: mx.vazma
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "26.0"        # iPhone 17 Pro Max (sale con iOS 26); los widgets en CarPlay requieren iOS 26
   createIntermediateGroups: true
 settings:
   base:

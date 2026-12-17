@@ -13,16 +13,24 @@ struct ContenidoView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                vistaPrevia
-                seccionTemas
-                seccionColores
-                seccionMensaje
-                seccionFoto
-                seccionReloj
-                seccionCarPlay
+            ScrollViewReader { proxy in
+                Form {
+                    vistaPrevia
+                    seccionTemas
+                    seccionColores
+                    seccionMensaje
+                    seccionFoto.id("foto")
+                    seccionReloj
+                    seccionCarPlay.id("carplay")
+                }
+                .navigationTitle("Tema CarPlay")
+                .onAppear {
+                    guard let destino = Captura.irA else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        proxy.scrollTo(destino, anchor: .top)
+                    }
+                }
             }
-            .navigationTitle("Tema CarPlay")
         }
         .onChange(of: ajustes) { _, nuevos in
             Almacen.guardar(nuevos)

@@ -1,0 +1,78 @@
+# Abre la app en el simulador del iPhone 17 Pro Max y guarda capturas de pantalla (artefacto «capturas-17-pro-max»).
+# Se lanza a mano: Actions › Capturas › Run workflow.
+name: Capturas
+
+on:
+  workflow_dispatch:
+
+jobs:
+  capturas:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode estable más reciente
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generar proyecto
+        working-directory: app
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compilar para simulador
+        working-directory: app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project TemaCarPlay.xcodeproj -scheme TemaCarPlay \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -configuration Debug -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Simulador iPhone 17 Pro Max
+        run: |
+          RT=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable)] | last | .identifier')
+          echo "Runtime: $RT"
+          UDID=$(xcrun simctl create "Captura 17 Pro Max" "iPhone 17 Pro Max" "$RT") || {
+            echo "::error::No hay perfil de iPhone 17 Pro Max en este Xcode"; xcrun simctl list devicetypes | grep -i iphone; exit 1; }
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$UDID" app/build/Build/Products/Debug-iphonesimulator/TemaCarPlay.app
+          echo "UDID=$UDID" >> $GITHUB_ENV
+
+      - name: Capturas
+        run: |
+          mkdir -p capturas
+          tomar() {   # nombre  apariencia  tema  sección
+            xcrun simctl ui "$UDID" appearance "$2"
+            xcrun simctl terminate "$UDID" mx.vazma.temacarplay 2>/dev/null || true
+            xcrun simctl launch "$UDID" mx.vazma.temacarplay -temaCaptura "$3" ${4:+-irA "$4"}
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "capturas/$1.png"
+            echo "capturas/$1.png"
+          }
+          tomar 1-inicio-claro    light noche
+          tomar 2-atardecer-oscuro dark  atardecer
+          tomar 3-oceano-foto      light oceano    foto
+          tomar 4-carplay-oscuro   dark  bosque    carplay
+
+      - name: Subir capturas
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-17-pro-max
+          path: capturas/*.png
+
+      - name: Bitácora
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-log
+          path: app/build.log
