@@ -154,7 +154,7 @@ struct ContenidoView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Cómo verlo en CarPlay", systemImage: "car.fill").font(.headline)
                 Text("1. En el iPhone abre Ajustes › General › CarPlay y elige tu auto.")
-                Text("2. Entra a «Widgets», actívalos y agrega «Reloj con tema», «Mensaje» o «Foto».")
+                Text("2. Entra a «Widgets», actívalos y agrega «Reloj con tema», «Mensaje», «Foto» o «Mi unidad».")
                 Text("3. Conecta el iPhone: los widgets aparecen en la pantalla de CarPlay con el tema que elegiste aquí.")
                 Text("El fondo de pantalla de CarPlay se cambia en ese mismo menú (Fondo de pantalla); Apple no deja que las apps lo cambien.")
                     .font(.footnote).foregroundStyle(.secondary)

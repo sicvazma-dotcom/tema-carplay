@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.0.0"     # versión que ve el usuario en App Store
+    MARKETING_VERSION: "1.1.0"     # versión que ve el usuario en App Store
     CURRENT_PROJECT_VERSION: "1"   # número de build; el workflow de App Store lo sube solo
     DEVELOPMENT_TEAM: ""          # ← lo pone el workflow con el secreto TEAM_ID
     CODE_SIGN_STYLE: Automatic
@@ -35,7 +35,8 @@ targets:
       properties:
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocationWhenInUseUsageDescription: Para mostrar tu velocidad, el rumbo y el mapa en el tablero de manejo.
         NSPhotoLibraryUsageDescription: Para usar una foto tuya como fondo del widget.
     entitlements:
       path: Generado/App.entitlements

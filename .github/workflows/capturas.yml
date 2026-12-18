@@ -51,19 +51,25 @@ jobs:
       - name: Capturas
         run: |
           mkdir -p capturas
-          tomar() {   # nombre  apariencia  tema  sección
+          test -f app/build/Build/Products/Debug-iphonesimulator/TemaCarPlay.app/RAM700.usdz && echo "Modelo 3D incluido" || { echo "::error::Falta RAM700.usdz en la app"; exit 1; }
+          # Primer arranque de calentamiento (el primero tarda más y salía en negro).
+          xcrun simctl launch "$UDID" mx.vazma.temacarplay; sleep 20
+          tomar() {   # nombre  apariencia  tema  sección  [color]
             xcrun simctl ui "$UDID" appearance "$2"
             xcrun simctl terminate "$UDID" mx.vazma.temacarplay 2>/dev/null || true
-            xcrun simctl launch "$UDID" mx.vazma.temacarplay -temaCaptura "$3" ${4:+-irA "$4"}
-            sleep 8
+            sleep 3
+            xcrun simctl launch "$UDID" mx.vazma.temacarplay -temaCaptura "$3" ${4:+-irA "$4"} ${5:+-colorCaptura "$5"}
+            sleep 14
             xcrun simctl io "$UDID" screenshot "capturas/$1.png"
             echo "capturas/$1.png"
           }
-          tomar 1-inicio-claro    light noche
+          tomar 1-inicio-claro     light noche
           tomar 2-atardecer-oscuro dark  atardecer
           tomar 3-oceano-foto      light oceano    foto
           tomar 4-carplay-oscuro   dark  bosque    carplay
-
+          tomar 5-unidad-3d        dark  noche     unidad  blanco
+          tomar 6-unidad-roja      light atardecer unidad  rojo
+          tomar 7-tablero          dark  noche     manejo  blanco
       - name: Subir capturas
         uses: actions/upload-artifact@v4
         with:

@@ -76,5 +76,90 @@ struct PaqueteWidgets: WidgetBundle {
         WidgetReloj()
         WidgetMensaje()
         WidgetFoto()
+        WidgetUnidad()
+    }
+}
+
+// MARK: Mi unidad
+
+struct EntradaUnidad: TimelineEntry {
+    let date: Date
+    let ajustes: Ajustes
+    let unidad: MiUnidad
+    let imagen: UIImage?
+}
+
+struct ProveedorUnidad: TimelineProvider {
+    func placeholder(in context: Context) -> EntradaUnidad {
+        EntradaUnidad(date: .now, ajustes: .porDefecto, unidad: .porDefecto, imagen: nil)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (EntradaUnidad) -> Void) {
+        completion(EntradaUnidad(date: .now, ajustes: Almacen.cargar(), unidad: Almacen.cargarUnidad(),
+                                 imagen: Almacen.renderUnidad()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<EntradaUnidad>) -> Void) {
+        let a = Almacen.cargar(), u = Almacen.cargarUnidad(), img = Almacen.renderUnidad()
+        let inicio = Calendar.current.dateInterval(of: .minute, for: .now)?.start ?? .now
+        let entradas = (0..<60).map {
+            EntradaUnidad(date: inicio.addingTimeInterval(Double($0) * 60), ajustes: a, unidad: u, imagen: img)
+        }
+        completion(Timeline(entries: entradas, policy: .atEnd))
+    }
+}
+
+struct VistaUnidad: View {
+    let e: EntradaUnidad
+    @Environment(\.widgetFamily) private var familia
+
+    var body: some View {
+        let texto = e.ajustes.tema.texto
+        if familia == .systemSmall {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Formato.hora(e.date, e.ajustes.hora24))
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                Spacer(minLength: 0)
+                imagen.frame(maxWidth: .infinity)
+                Text(e.unidad.apodo).font(.caption.bold()).lineLimit(1)
+            }
+            .foregroundStyle(texto)
+        } else {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Formato.hora(e.date, e.ajustes.hora24))
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                    if e.ajustes.mostrarFecha {
+                        Text(Formato.fecha(e.date)).font(.caption).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                    Text(e.unidad.apodo).font(.headline).lineLimit(1)
+                    Text(e.unidad.modelo).font(.caption2).opacity(0.8).lineLimit(1)
+                }
+                .foregroundStyle(texto)
+                imagen.frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder private var imagen: some View {
+        if let img = e.imagen {
+            Image(uiImage: img).resizable().scaledToFit()
+        } else {
+            Image(systemName: "truck.pickup.side.fill").resizable().scaledToFit()
+                .foregroundStyle(e.ajustes.tema.texto.opacity(0.85)).padding(10)
+        }
+    }
+}
+
+struct WidgetUnidad: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "TemaUnidad", provider: ProveedorUnidad()) { e in
+            VistaUnidad(e: e)
+                .containerBackground(for: .widget) { FondoTema(ajustes: e.ajustes, foto: nil) }
+        }
+        .configurationDisplayName("Mi unidad")
+        .description("Tu RAM 700 con el color y el tema que elegiste.")
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
